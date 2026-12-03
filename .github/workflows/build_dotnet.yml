@@ -22,19 +22,24 @@ jobs:
           target: 'desktop'
           arch: 'win64_msvc2019_64'
 
-      - name: Configure CMake
-        working-directory: ${{github.workspace}}/backends/qt
+      - name: Configure and Build Qt6
+        shell: pwsh
         run: |
-          mkdir build64
-          cmake -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH="${{env.Qt6_DIR}}" -B ${{github.workspace}}/backends/qt/build64
-
-      - name: Build
-        working-directory: ${{github.workspace}}/backends/qt
-        run: |
-          cmake --build ./build64 --target install --config ${{env.BUILD_TYPE}}
+          $cmakeFile = Get-ChildItem -Path . -Recurse -Filter "CMakeLists.txt" | Where-Object { Select-String -Path $_.FullName -Pattern "qt6_srv" -Quiet } | Select-Object -First 1
+          if (-not $cmakeFile) {
+            Write-Host "Structure du depot :"
+            Get-ChildItem -Recurse -Depth 2
+            exit 1
+          }
+          $srcDir = $cmakeFile.DirectoryName
+          Write-Host "Compilation depuis : $srcDir"
+          cmake -S "$srcDir" -B build64 -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH="$env:Qt6_DIR"
+          cmake --build build64 --config Release --target qt6_srv
+          New-Item -ItemType Directory -Force -Path dist_qt6
+          Get-ChildItem -Path build64 -Recurse -Filter "qt6_srv.dll" | Copy-Item -Destination dist_qt6\
 
       - name: Collecting artifacts
         uses: actions/upload-artifact@v4
         with:
           name: qt6_bin
-          path: backends/qt/bin
+          path: dist_qt6/qt6_srv.dll
